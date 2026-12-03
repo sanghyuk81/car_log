@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CarLog 주유 영수증</title>
+<!-- CarLog_receipt V126 (2026-11-28) — 아이폰 Bluefy 에서 열어 주유 영수증을 P4 디스플레이(CarLog-P4)로 보냄.
+     영수증 글자는 아이폰 단축어(이미지에서 텍스트 추출) 또는 라이브 텍스트로 복사해서 붙여넣기.
+     기록은 먼저 이 페이지(아이폰)에 저장되고, [P4로 보내기] 로 보낸 뒤 P4 가 OK/DUP 로 답한 것만 '보냄' 이 됨. -->
+<style>
+  :root { --bg:#0e1116; --panel:#181d25; --line:#2a3240; --txt:#e8edf3; --dim:#8a96a8; --acc:#2f8cff; --ok:#38c172; --warn:#f0a020; --bad:#ef5350; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:16px/1.45 -apple-system, "Apple SD Gothic Neo", sans-serif; padding:12px 12px calc(24px + env(safe-area-inset-bottom)); }
+  h1 { font-size:20px; margin:4px 0 10px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:12px; }
+  .row { display:flex; gap:8px; align-items:center; margin:6px 0; }
+  .row label { width:84px; color:var(--dim); flex:none; }
+  input, textarea, select { width:100%; background:#0b0e13; color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:10px; font-size:17px; }
+  textarea { height:110px; font-size:13px; }
+  button { background:#263042; color:var(--txt); border:1px solid var(--line); border-radius:10px; padding:12px 14px; font-size:17px; }
+  button.main { background:var(--acc); border-color:var(--acc); width:100%; font-weight:600; }
+  button.on { background:var(--acc); border-color:var(--acc); }
+  button:disabled { opacity:.45; }
+  .big { font-size:28px; font-weight:700; }
+  .dim { color:var(--dim); font-size:14px; }
+  .ok { color:var(--ok); } .warn { color:var(--warn); } .bad { color:var(--bad); }
+  .chip { display:inline-block; border-radius:6px; padding:1px 7px; font-size:13px; margin-left:6px; }
+  .c-wait { background:#4a3a10; color:#ffd36b; } .c-sent { background:#123a22; color:#7be0a2; } .c-dup { background:#22303f; color:#9cc4ff; } .c-err { background:#4a1717; color:#ff9a9a; }
+  .rec { border-top:1px solid var(--line); padding:8px 0; display:flex; justify-content:space-between; gap:8px; }
+  .rec:first-child { border-top:none; }
+  .x { padding:6px 10px; font-size:14px; }
+  #log { font:12px/1.4 ui-monospace, Menlo, monospace; color:var(--dim); white-space:pre-wrap; max-height:140px; overflow:auto; }
+  .split { display:flex; gap:8px; } .split > * { flex:1; }
+</style>
+</head>
+<body>
+<h1>⛽ CarLog 주유 영수증</h1>
+
+<div class="card">
+  <div class="row" style="justify-content:space-between">
+    <div><div class="dim">안 보낸 기록</div><div class="big" id="nWait">0건</div></div>
+    <div style="text-align:right"><div class="dim">P4 연결</div><div id="conn" class="dim">끊김</div></div>
+  </div>
+  <button class="main" id="btnSend">P4로 보내기</button>
+  <div class="dim" style="margin-top:6px">시동을 걸고 P4 화면이 켜진 뒤 누르세요. 처음 한 번은 목록에서 <b>CarLog-P4</b> 를 고릅니다.</div>
+</div>
+
+<div class="card">
+  <div class="split">
+    <button id="btnPaste">📋 영수증 붙여넣기</button>
+    <button id="btnClear">새로 입력</button>
+  </div>
+  <textarea id="raw" placeholder="영수증에서 복사한 글자가 여기에 들어갑니다 (직접 붙여넣어도 됨)"></textarea>
+  <div id="parseMsg" class="dim"></div>
+</div>
+
+<div class="card">
+  <div class="row"><label>날짜</label><input id="fDate" type="date"></div>
+  <div class="row"><label>시간</label><input id="fTime" type="time"></div>
+  <div class="row"><label>주유량 L</label><input id="fL" inputmode="decimal" placeholder="52.000"></div>
+  <div class="row"><label>L당 가격</label><input id="fUnit" inputmode="numeric" placeholder="1819"></div>
+  <div class="row"><label>금액</label><input id="fAmt" inputmode="numeric" placeholder="자동 계산"></div>
+  <div class="row"><label>주유소</label><input id="fSta" placeholder="정현2주유소"></div>
+  <div class="row"><label>주유</label>
+    <div class="split" style="flex:1"><button id="bFull">가득</button><button id="bPart">부분</button></div></div>
+  <div id="chk" class="dim"></div>
+  <button class="main" id="btnSave" style="margin-top:8px">아이폰에 저장</button>
+</div>
+
+<div class="card">
+  <div class="row" style="justify-content:space-between"><b>기록</b><button class="x" id="btnDelSent">보낸 기록 지우기</button></div>
+  <div id="list"></div>
+</div>
+
+<div class="card">
+  <b>P4: 영수증 없는 주유</b>
+  <div id="pend" class="dim">보내기 뒤에 P4 가 알려 줍니다</div>
+</div>
+
+<div class="card">
+  <div class="split"><button id="btnCsv">CSV 복사 (백업)</button></div>
+  <div id="log"></div>
+</div>
+
+<script>
+'use strict';
+// ---------------- 저장 (아이폰 안, localStorage) ----------------
+const KEY = 'carlog_receipts_v1';
+let recs = [];
+function load() { try { recs = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { recs = []; } }
+function store() { try { localStorage.setItem(KEY, JSON.stringify(recs)); } catch (e) { log('저장 실패: ' + e); } }
+const $ = id => document.getElementById(id);
+function log(s) { const el = $('log'); el.textContent = (new Date().toLocaleTimeString() + ' ' + s + '\n' + el.textContent).slice(0, 4000); }
+
+// ---------------- 영수증 글자 -> 칸 (ESP32-P4/영수증_인식규칙_2611.md) ----------------
+const pad = n => String(n).padStart(2, '0');
+function num(s) { return parseFloat(String(s).replace(/,/g, '')); }
+function parseReceipt(text) {
+  const t = text.replace(/\r/g, '');
+  const flat = t.replace(/\n/g, ' ');
+  const r = { ok: false, msg: [] };
+  // 1) 품목: 경유/휘발유 ... 단가 [X] 수량 금액
+  const m = flat.match(/(경유|휘발유|고급휘발유|LPG|등유)\s*(?:\(\s*\d+\s*\))?\s*([\d,]{3,6})\s*[Xx×*]?\s*([\d,]*\d\.\d{1,3})\s*([\d,]{4,8})/);
+  if (m) { r.unit = num(m[2]); r.L = num(m[3]); r.amt = num(m[4]); r.fuel = m[1]; }
+  // 2) 줄 배치가 흐트러졌을 때: 숫자들 중 단가 x 수량 = 금액 (±1원) 이 되는 짝을 찾음 (검산 이용)
+  if (!m || Math.abs(r.unit * r.L - r.amt) > 1) {
+    const toks = (flat.match(/\d[\d,]*(?:\.\d+)?/g) || []).map(num).filter(v => !isNaN(v));
+    let best = null;
+    for (const u of toks) if (u >= 800 && u <= 3500 && Number.isInteger(u))
+      for (const L of toks) if (L > 1 && L < 150 && L !== u)
+        for (const a of toks) if (Math.abs(u * L - a) <= 1 && a >= 1000) { best = { u, L, a }; break; }
+    if (best) { r.unit = best.u; r.L = best.L; r.amt = best.a; r.msg.push('줄 배치가 달라 검산으로 찾음'); }
+  }
+  if (!r.L) { r.msg.push('주유 품목(경유·휘발유 줄)을 못 찾았어요 — 주유 영수증이 아닐 수 있어요'); }
+  // 3) 날짜·시간 (A: 2026년11월25일(수) 18:31 / B: 2026-09-10 오후 7:37:12 / C: 26/10/01 14:31:17)
+  let d;
+  if ((d = flat.match(/(20\d\d)\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일[^0-9]{0,8}(\d{1,2}):(\d{2})/))) { r.date = `${d[1]}-${pad(d[2])}-${pad(d[3])}`; r.time = `${pad(d[4])}:${d[5]}`; }
+  else if ((d = flat.match(/(20\d\d)-(\d{2})-(\d{2})\s*(오전|오후)\s*(\d{1,2}):(\d{2})/))) { let h = +d[5]; if (d[4] === '오후' && h < 12) h += 12; if (d[4] === '오전' && h === 12) h = 0; r.date = `${d[1]}-${d[2]}-${d[3]}`; r.time = `${pad(h)}:${d[6]}`; }
+  else if ((d = flat.match(/(20\d\d)[-./](\d{1,2})[-./](\d{1,2})\s+(\d{1,2}):(\d{2})/))) { r.date = `${d[1]}-${pad(d[2])}-${pad(d[3])}`; r.time = `${pad(d[4])}:${d[5]}`; }
+  else if ((d = flat.match(/\b(\d{2})\/(\d{2})\/(\d{2})\s+(\d{1,2}):(\d{2})/))) { r.date = `20${d[1]}-${d[2]}-${d[3]}`; r.time = `${pad(d[4])}:${d[5]}`; }
+  else if ((d = flat.match(/(20\d\d)-(\d{2})-(\d{2})/))) { r.date = `${d[1]}-${d[2]}-${d[3]}`; r.msg.push('시간을 못 찾았어요'); }
+  else r.msg.push('날짜를 못 찾았어요');
+  // 4) 주유소 이름
+  const lines = t.split('\n').map(s => s.trim()).filter(Boolean);
+  const cand = lines.map(l => l.replace(/\(.*?\)/g, '').trim());
+  let sta = '', mm;
+  for (const s of cand) if ((mm = s.match(/직영\s+\S+\s+[^\s\d]+/))) { sta = mm[0]; break; }                       // 직영 SK에너지 황금
+  if (!sta) for (const s of cand) if (!/고객용|안내/.test(s) && (mm = s.match(/[^\s:]*(주유소|충전소)/))) { sta = mm[0]; break; }   // 정현2주유소, 강내농협주유소
+  if (!sta) for (const s of cand) if ((mm = s.match(/(SK에너지|GS칼텍스|S-?OIL|현대오일뱅크|알뜰주유)\s*[^\s\d]*/)) && !/대표/.test(mm[0])) { sta = mm[0]; break; }
+  r.station = sta.replace(/,/g, ' ').slice(0, 30);
+  r.ok = !!(r.L && r.unit && r.date);
+  return r;
+}
+
+// ---------------- 입력 칸 ----------------
+let full = false;
+function setFull(v) { full = v; $('bFull').classList.toggle('on', v); $('bPart').classList.toggle('on', !v); }
+function check() {
+  const L = num($('fL').value), u = num($('fUnit').value); let a = num($('fAmt').value);
+  if (L > 0 && u > 0 && !$('fAmt').value) { a = Math.round(L * u); }
+  const el = $('chk');
+  if (L > 0 && u > 0 && a > 0) {
+    const ok = Math.abs(L * u - a) <= 1;
+    el.innerHTML = ok ? `<span class="ok">✔ 검산 맞음: ${u.toLocaleString()} × ${L} = ${a.toLocaleString()}원</span>` : `<span class="bad">✘ 검산 안 맞음: ${u.toLocaleString()} × ${L} = ${Math.round(L * u).toLocaleString()}원 (입력 ${a.toLocaleString()}원) — 숫자를 확인하세요</span>`;
+    return ok;
+  }
+  el.textContent = ''; return false;
+}
+function fill(r) {
+  if (r.date) $('fDate').value = r.date; if (r.time) $('fTime').value = r.time;
+  if (r.L) $('fL').value = r.L.toFixed(3); if (r.unit) $('fUnit').value = r.unit; if (r.amt) $('fAmt').value = r.amt;
+  if (r.station) $('fSta').value = r.station;
+  check();
+  $('parseMsg').innerHTML = (r.ok ? '<span class="ok">읽었어요. 확인하고 [아이폰에 저장]</span>' : '<span class="warn">일부 칸을 못 읽었어요. 직접 넣어 주세요</span>') + (r.msg.length ? '<br>' + r.msg.join('<br>') : '');
+}
+function clearForm() { ['fDate', 'fTime', 'fL', 'fUnit', 'fAmt', 'fSta', 'raw'].forEach(i => $(i).value = ''); $('parseMsg').textContent = ''; $('chk').textContent = ''; setFull(lastFull()); }
+function lastFull() { for (let i = recs.length - 1; i >= 0; i--) return !!recs[i].full; return false; }
+$('raw').addEventListener('input', () => { if ($('raw').value.length > 20) fill(parseReceipt($('raw').value)); });
+$('btnPaste').onclick = async () => {
+  try { const t = await navigator.clipboard.readText(); $('raw').value = t; fill(parseReceipt(t)); }
+  catch (e) { $('parseMsg').innerHTML = '<span class="warn">자동 붙여넣기가 막혀 있어요. 아래 칸을 길게 눌러 [붙여넣기] 하세요</span>'; $('raw').focus(); }
+};
+$('btnClear').onclick = clearForm;
+['fL', 'fUnit', 'fAmt'].forEach(i => $(i).addEventListener('input', check));
+$('bFull').onclick = () => setFull(true); $('bPart').onclick = () => setFull(false);
+let ridLast = 0;
+function newRid() { let r = Math.floor(Date.now() / 1000); if (r <= ridLast) r = ridLast + 1; ridLast = r; return r; }
+$('btnSave').onclick = () => {
+  const L = num($('fL').value), u = num($('fUnit').value); let a = num($('fAmt').value);
+  if (!(L > 0) || !(u > 0) || !$('fDate').value) { alert('날짜·주유량·L당 가격은 꼭 넣어 주세요'); return; }
+  if (!(a > 0)) a = Math.round(L * u);
+  if (!check() && !confirm('검산이 안 맞아요. 그래도 저장할까요?')) return;
+  const dup = recs.find(x => x.date === $('fDate').value && Math.abs(x.L - L) < 0.01 && x.amt === a);
+  if (dup && !confirm('같은 날짜·주유량·금액 기록이 이미 있어요. 그래도 저장할까요?')) return;
+  recs.push({ rid: newRid(), date: $('fDate').value, time: $('fTime').value || '', L, unit: u, amt: a, sta: $('fSta').value.replace(/[,*]/g, ' ').trim(), full, st: 'wait', note: '' });
+  store(); render(); clearForm(); log('아이폰에 저장');
+};
+
+// ---------------- 목록 ----------------
+const ST = { wait: ['c-wait', '안 보냄'], sent: ['c-sent', '보냄'], dup: ['c-dup', 'P4에 이미 있음'], err: ['c-err', '오류'] };
+function render() {
+  const w = recs.filter(r => r.st === 'wait' || r.st === 'err').length;
+  $('nWait').textContent = w + '건'; $('nWait').className = 'big ' + (w ? 'warn' : 'ok');
+  const L = $('list'); L.innerHTML = '';
+  if (!recs.length) { L.innerHTML = '<div class="dim">아직 없음</div>'; return; }
+  [...recs].reverse().forEach(r => {
+    const d = document.createElement('div'); d.className = 'rec';
+    const s = ST[r.st] || ST.wait;
+    d.innerHTML = `<div><b>${r.date}</b> ${r.time} <span class="chip ${s[0]}">${s[1]}${r.note ? ' ' + r.note : ''}</span><br><span class="dim">${r.L} L × ${Number(r.unit).toLocaleString()} = ${Number(r.amt).toLocaleString()}원 · ${r.full ? '가득' : '부분'}${r.sta ? ' · ' + r.sta : ''}</span></div>`;
+    const b = document.createElement('button'); b.className = 'x'; b.textContent = '삭제';
+    b.onclick = () => { if (confirm('이 기록을 아이폰에서 지울까요? (P4 에 이미 간 것은 P4 에 남아요)')) { recs = recs.filter(x => x !== r); store(); render(); } };
+    d.appendChild(b); L.appendChild(d);
+  });
+}
+$('btnDelSent').onclick = () => { if (confirm('보냄/이미 있음 표시된 기록을 아이폰에서 지울까요?')) { recs = recs.filter(r => r.st === 'wait' || r.st === 'err'); store(); render(); } };
+$('btnCsv').onclick = async () => {
+  const head = '날짜,시간,주유량_L,L당가격,금액,주유소,가득부분,상태,기록번호';
+  const body = recs.map(r => [r.date, r.time, r.L, r.unit, r.amt, r.sta, r.full ? '가득주유' : '부분주유', (ST[r.st] || ST.wait)[1], r.rid].join(',')).join('\n');
+  try { await navigator.clipboard.writeText(head + '\n' + body); alert('복사했어요 (메모 앱 등에 붙여넣어 보관)'); } catch (e) { $('raw').value = head + '\n' + body; alert('아래 칸에 넣었어요. 전체 선택해서 복사하세요'); }
+};
+
+// ---------------- 블루투스 (Nordic UART) ----------------
+const SVC = '6e400001-b5a3-f393-e0a9-e50e24dcca9e', RX = '6e400002-b5a3-f393-e0a9-e50e24dcca9e', TX = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+let dev = null, rxCh = null, inBuf = '', waiters = [];
+const enc = new TextEncoder(), dec = new TextDecoder();
+function setConn(s, cls) { $('conn').textContent = s; $('conn').className = cls || 'dim'; }
+function withSum(body) { const b = enc.encode(body); let x = 0; for (const v of b) x ^= v; return body + '*' + x.toString(16).toUpperCase().padStart(2, '0') + '\n'; }
+function okSum(line) { const i = line.lastIndexOf('*'); if (i < 0) return null; const body = line.slice(0, i); let x = 0; for (const v of enc.encode(body)) x ^= v; return parseInt(line.slice(i + 1), 16) === x ? body : null; }
+function onNotify(ev) {
+  inBuf += dec.decode(ev.target.value, { stream: true });
+  let k;
+  while ((k = inBuf.indexOf('\n')) >= 0) {
+    const line = inBuf.slice(0, k).trim(); inBuf = inBuf.slice(k + 1);
+    const body = okSum(line); log('P4> ' + line);
+    if (!body) continue;
+    const w = waiters.shift(); if (w) { clearTimeout(w.t); w.res(body); }
+  }
+}
+function waitReply(ms) { return new Promise(res => { const w = { res, t: setTimeout(() => { waiters = waiters.filter(x => x !== w); res(null); }, ms) }; waiters.push(w); }); }
+async function write(body) {
+  const b = enc.encode(withSum(body));
+  for (let o = 0; o < b.length; o += 100) await rxCh.writeValue(b.slice(o, o + 100));
+}
+async function ask(body, ms = 5000) { const p = waitReply(ms); await write(body); return p; }
+async function connect() {
+  if (!navigator.bluetooth) { alert('이 브라우저는 블루투스를 못 써요. Bluefy 앱에서 여세요'); return false; }
+  if (!dev) dev = await navigator.bluetooth.requestDevice({ filters: [{ name: 'CarLog-P4' }], optionalServices: [SVC] });
+  dev.addEventListener('gattserverdisconnected', () => { setConn('끊김'); rxCh = null; });
+  setConn('연결 중…', 'warn');
+  const srv = await dev.gatt.connect();
+  const svc = await srv.getPrimaryService(SVC);
+  rxCh = await svc.getCharacteristic(RX);
+  const tx = await svc.getCharacteristic(TX);
+  await tx.startNotifications(); tx.addEventListener('characteristicvaluechanged', onNotify);
+  setConn('연결됨', 'ok');
+  return true;
+}
+$('btnSend').onclick = async () => {
+  const btn = $('btnSend'); btn.disabled = true;
+  try {
+    if (!rxCh && !(await connect())) return;
+    const pong = await ask('PING', 4000);
+    if (!pong) { log('P4 응답 없음'); setConn('응답 없음', 'bad'); return; }
+    let sent = 0, dup = 0, err = 0;
+    for (const r of recs.filter(x => x.st === 'wait' || x.st === 'err')) {
+      const body = ['R', r.rid, r.date, r.time, Number(r.L).toFixed(3), r.unit, r.amt, (r.sta || '').replace(/[,*]/g, ' '), r.full ? 'F' : 'P'].join(',');
+      const rep = await ask(body, 6000);
+      if (!rep) { r.st = 'err'; r.note = '응답 없음'; err++; }
+      else if (rep.startsWith('OK,' + r.rid)) { r.st = 'sent'; r.note = rep.endsWith('MATCH') ? '(자동 기록에 채움)' : '(새 기록)'; sent++; }
+      else if (rep.startsWith('DUP,' + r.rid)) { r.st = 'dup'; r.note = ''; dup++; }
+      else { r.st = 'err'; r.note = rep.split(',').slice(2).join(',') || rep; err++; }
+      store(); render();
+    }
+    // 영수증 없는 자동 기록 목록
+    const pend = []; const p0 = waitReply(4000); await write('Q');
+    let rep = await p0;
+    while (rep && rep.startsWith('P,')) { pend.push(rep.slice(2).split(',')); rep = await waitReply(3000); }
+    $('pend').innerHTML = pend.length ? pend.map(p => `⚠ ${p[0]} ${p[1]} 무렵 주유 (+${p[2]} L) — 영수증을 올려 주세요`).join('<br>') : '<span class="ok">없음 ✔</span>';
+    log(`보냄 ${sent}, 이미 있음 ${dup}, 오류 ${err}`);
+    if (err) alert(`${err}건은 못 보냈어요. 다시 [P4로 보내기] 를 누르세요`);
+  } catch (e) { log('오류: ' + e); setConn('끊김'); rxCh = null; if (String(e).includes('cancel')) {} else alert('연결 오류: ' + e.message); }
+  finally { btn.disabled = false; }
+};
+
+load(); render(); setFull(lastFull());
+if (typeof module !== 'undefined') module.exports = { parseReceipt };
+</script>
+</body>
+</html>
