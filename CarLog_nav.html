@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CarLog 목적지</title>
+<!-- CarLog_nav Vm_13 (2026-12-08), V132_Vm_03 (2026-12-11): [P4 연결] 버튼 추가 — 아이폰에서 목적지를 미리 골라 두고, 차에서 P4 디스플레이(CarLog-P4)로 보내 안내를 시작.
+     Bluefy 앱에서 열어야 블루투스가 됨.  인터넷 찾기·즐겨찾기·최근은 Safari 에서도 되지만 Safari 와 Bluefy 는 저장 공간이 따로임.
+     P4 명령: S,찾을말 (P4 주소록 찾기) / N,위도,경도,이름 (안내 시작) / X (안내 끝) / NS (상태).  줄 끝 *검사값 -->
+<style>
+  :root { --bg:#0e1116; --panel:#181d25; --line:#2a3240; --txt:#e8edf3; --dim:#8a96a8; --acc:#2f8cff; --ok:#38c172; --warn:#f0a020; --bad:#ef5350; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:16px/1.45 -apple-system, "Apple SD Gothic Neo", sans-serif; padding:12px 12px calc(24px + env(safe-area-inset-bottom)); }
+  h1 { font-size:20px; margin:4px 0 10px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:12px; }
+  .row { display:flex; gap:8px; align-items:center; margin:6px 0; }
+  input { width:100%; background:#0b0e13; color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:12px; font-size:18px; }
+  button { background:#263042; color:var(--txt); border:1px solid var(--line); border-radius:10px; padding:12px 14px; font-size:17px; }
+  button.main { background:var(--acc); border-color:var(--acc); width:100%; font-weight:600; font-size:19px; padding:14px; }
+  button.stop { background:#4a1717; border-color:#6a2020; }
+  button:disabled { opacity:.45; }
+  .dim { color:var(--dim); font-size:14px; }
+  .ok { color:var(--ok); } .warn { color:var(--warn); } .bad { color:var(--bad); }
+  .split { display:flex; gap:8px; } .split > * { flex:1; }
+  .item { border-top:1px solid var(--line); padding:10px 2px; display:flex; justify-content:space-between; gap:8px; align-items:center; }
+  .item:first-child { border-top:none; }
+  .item .t { font-size:17px; } .item .s { color:var(--dim); font-size:13px; }
+  .x { padding:6px 10px; font-size:14px; flex:none; }
+  .sel { border:2px solid var(--acc); }
+  .big { font-size:22px; font-weight:700; }
+  #warn { background:#4a3a10; color:#ffd36b; border-radius:10px; padding:10px 12px; margin-bottom:12px; display:none; font-size:14px; }
+  #log { font:12px/1.4 ui-monospace, Menlo, monospace; color:var(--dim); white-space:pre-wrap; max-height:120px; overflow:auto; }
+  .tag { display:inline-block; font-size:12px; border-radius:5px; padding:0 6px; margin-left:6px; background:#22303f; color:#9cc4ff; }
+</style>
+</head>
+<body>
+<h1>🧭 CarLog 목적지</h1>
+<div id="warn"></div>
+
+<div class="card">
+  <div class="row" style="justify-content:space-between">
+    <div><div class="dim">보낼 목적지</div><div class="big" id="pName">없음</div><div class="dim" id="pSub"></div></div>
+    <div style="text-align:right;flex:none"><div class="dim">P4</div><div id="conn" class="dim">끊김</div></div>
+  </div>
+  <button id="btnConn" style="width:100%;margin:6px 0 8px">🔵 P4 연결</button>
+  <button class="main" id="btnGo" disabled>P4로 안내 시작</button>
+  <div class="split" style="margin-top:8px">
+    <button id="btnFav">☆ 즐겨찾기</button>
+    <button class="stop" id="btnStop">안내 끝</button>
+  </div>
+  <div class="dim" id="navSt" style="margin-top:6px">집에서 미리 골라 두면, 차에서 이 페이지를 열고 [P4로 안내 시작] 한 번만 누르면 됩니다.</div>
+</div>
+
+<div class="card">
+  <div class="row"><input id="q" placeholder="건물 이름 · 도로명 번호 · 장소" enterkeyhint="search" autocomplete="off"></div>
+  <div class="split">
+    <button id="btnP4">P4 주소록에서</button>
+    <button id="btnWeb">인터넷에서</button>
+  </div>
+  <div class="dim" style="margin-top:6px">P4 주소록: 전국 도로명 주소·건물 이름 (P4 연결 필요, 인터넷 필요 없음).  인터넷: 가게·장소 이름도 (OpenStreetMap)</div>
+  <div id="res" style="margin-top:6px"></div>
+</div>
+
+<div class="card">
+  <b>즐겨찾기</b>
+  <div id="favs"><div class="dim">없음</div></div>
+</div>
+<div class="card">
+  <div class="row" style="justify-content:space-between"><b>최근</b><button class="x" id="btnClrRecent">지우기</button></div>
+  <div id="recents"><div class="dim">없음</div></div>
+</div>
+
+<div class="card">
+  <b>좌표·지도 링크로</b>
+  <div class="row"><input id="coord" placeholder="36.6424, 127.4890  또는 구글 지도 링크"></div>
+  <div class="row"><input id="coordName" placeholder="이름 (아무거나)"></div>
+  <button id="btnCoord">이 좌표를 보낼 목적지로</button>
+</div>
+
+<div class="card"><div id="log"></div></div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const KEY = 'carlog_nav_v1';
+let st = { pending: null, favs: [], recents: [] };
+function load() { try { const v = JSON.parse(localStorage.getItem(KEY) || 'null'); if (v) st = Object.assign(st, v); } catch (e) {} }
+function store() { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { log('저장 실패: ' + e); } }
+function log(s) { const el = $('log'); el.textContent = (new Date().toLocaleTimeString() + ' ' + s + '\n' + el.textContent).slice(0, 4000); }
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function fmtD(m) { m = +m; return !isFinite(m) ? '' : m >= 10000 ? (m / 1000).toFixed(0) + ' km' : m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m / 10) * 10 + ' m'; }
+function inKorea(la, lo) { return la > 33 && la < 39 && lo > 124 && lo < 132; }
+
+// ---------------- 화면 ----------------
+function setPending(d) {
+  st.pending = d; store(); render();
+  log('보낼 목적지: ' + d.name);
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+function render() {
+  const p = st.pending;
+  $('pName').textContent = p ? p.name : '없음';
+  $('pSub').textContent = p ? (p.sub || '') + '  (' + p.lat.toFixed(5) + ', ' + p.lon.toFixed(5) + ')' : '';
+  $('btnGo').disabled = !p;
+  $('btnFav').textContent = p && st.favs.some(f => same(f, p)) ? '★ 즐겨찾기 빼기' : '☆ 즐겨찾기';
+  $('btnFav').disabled = !p;
+  list($('favs'), st.favs, true);
+  list($('recents'), st.recents, false);
+}
+function same(a, b) { return Math.abs(a.lat - b.lat) < 1e-5 && Math.abs(a.lon - b.lon) < 1e-5; }
+function list(el, arr, isFav) {
+  if (!arr.length) { el.innerHTML = '<div class="dim">없음</div>'; return; }
+  el.innerHTML = '';
+  arr.forEach((d, i) => {
+    const div = document.createElement('div'); div.className = 'item';
+    div.innerHTML = `<div><div class="t">${esc(d.name)}</div><div class="s">${esc(d.sub || '')}</div></div>`;
+    div.firstChild.onclick = () => setPending(d);
+    if (isFav) { const b = document.createElement('button'); b.className = 'x'; b.textContent = '빼기'; b.onclick = () => { st.favs.splice(i, 1); store(); render(); }; div.appendChild(b); }
+    el.appendChild(div);
+  });
+}
+function showResults(items, src) {
+  const el = $('res');
+  if (!items.length) { el.innerHTML = '<div class="dim">못 찾음 — 다르게 써 보세요</div>'; return; }
+  el.innerHTML = '';
+  items.forEach(d => {
+    const div = document.createElement('div'); div.className = 'item';
+    div.innerHTML = `<div><div class="t">${esc(d.name)}<span class="tag">${src}</span></div><div class="s">${esc((d.dist ? fmtD(d.dist) + ' · ' : '') + (d.sub || ''))}</div></div>`;
+    div.onclick = () => setPending({ name: d.name, sub: d.sub, lat: d.lat, lon: d.lon });
+    el.appendChild(div);
+  });
+}
+
+// ---------------- 블루투스 (Nordic UART, 영수증 페이지와 같음) ----------------
+const SVC = '6e400001-b5a3-f393-e0a9-e50e24dcca9e', RX = '6e400002-b5a3-f393-e0a9-e50e24dcca9e', TX = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+let dev = null, rxCh = null, inBuf = '', waiters = [];
+const enc = new TextEncoder(), dec = new TextDecoder();
+function setConn(s, cls) {
+  $('conn').textContent = s; $('conn').className = cls || 'dim';
+  const b = $('btnConn'); if (b) { const ok = s === '연결됨'; b.textContent = ok ? '✔ P4 연결됨' : '🔵 P4 연결'; b.disabled = ok || s === '연결 중…'; }
+}
+function withSum(body) { const b = enc.encode(body); let x = 0; for (const v of b) x ^= v; return body + '*' + x.toString(16).toUpperCase().padStart(2, '0') + '\n'; }
+function okSum(line) { const i = line.lastIndexOf('*'); if (i < 0) return null; const body = line.slice(0, i); let x = 0; for (const v of enc.encode(body)) x ^= v; return parseInt(line.slice(i + 1), 16) === x ? body : null; }
+function onNotify(ev) {
+  inBuf += dec.decode(ev.target.value, { stream: true });
+  let k;
+  while ((k = inBuf.indexOf('\n')) >= 0) {
+    const line = inBuf.slice(0, k).trim(); inBuf = inBuf.slice(k + 1);
+    const body = okSum(line); log('P4> ' + line);
+    if (!body) continue;
+    const w = waiters.shift(); if (w) { clearTimeout(w.t); w.res(body); } else lines.push(body);   // 기다리는 쪽이 없으면 줄 대기열에
+  }
+}
+let lines = [];
+function waitReply(ms) { return new Promise(res => { if (lines.length) { res(lines.shift()); return; } const w = { res, t: setTimeout(() => { waiters = waiters.filter(x => x !== w); res(null); }, ms) }; waiters.push(w); }); }
+async function write(body) { lines = []; const b = enc.encode(withSum(body)); for (let o = 0; o < b.length; o += 100) await rxCh.writeValue(b.slice(o, o + 100)); }
+async function ask(body, ms = 5000) { lines = []; const p = waitReply(ms); await write(body); return p; }
+async function connect() {
+  if (!navigator.bluetooth) { alert('이 브라우저는 블루투스를 못 써요. Bluefy 앱에서 이 페이지를 여세요'); return false; }
+  if (!dev) dev = await navigator.bluetooth.requestDevice({ filters: [{ name: 'CarLog-P4' }], optionalServices: [SVC] });
+  dev.addEventListener('gattserverdisconnected', () => { setConn('끊김'); rxCh = null; });
+  setConn('연결 중…', 'warn');
+  const srv = await dev.gatt.connect();
+  const svc = await srv.getPrimaryService(SVC);
+  rxCh = await svc.getCharacteristic(RX);
+  const tx = await svc.getCharacteristic(TX);
+  await tx.startNotifications(); tx.addEventListener('characteristicvaluechanged', onNotify);
+  const pong = await ask('PING', 4000);
+  if (!pong) { setConn('응답 없음', 'bad'); return false; }
+  setConn('연결됨', 'ok');
+  return true;
+}
+async function ensure() { if (rxCh) return true; try { return await connect(); } catch (e) { log('연결 실패: ' + e); setConn('끊김', 'bad'); return false; } }
+function clean(s) { return String(s).replace(/[,*\n\r]/g, ' ').slice(0, 60); }
+
+$('btnGo').onclick = async () => {
+  const p = st.pending; if (!p) return;
+  const b = $('btnGo'); b.disabled = true;
+  try {
+    if (!(await ensure())) return;
+    $('navSt').innerHTML = '<span class="warn">P4 가 경로를 찾는 중… (멀면 30초쯤)</span>';
+    const rep = await ask(['N', p.lat.toFixed(6), p.lon.toFixed(6), clean(p.name)].join(','), 90000);
+    if (rep && rep.startsWith('NAV,OK')) {
+      const f = rep.split(',');
+      $('navSt').innerHTML = `<span class="ok">안내 시작 ✔ ${f[2]} km, 약 ${f[3]}분</span>`;
+      st.recents = [p].concat(st.recents.filter(r => !same(r, p))).slice(0, 15); store(); render();
+    } else $('navSt').innerHTML = `<span class="bad">실패: ${esc(rep ? rep.split(',').slice(2).join(' ') : 'P4 응답 없음')}</span>`;
+  } finally { b.disabled = !st.pending; }
+};
+$('btnConn').onclick = async () => { if (await ensure()) log('P4 연결됨'); };
+$('btnStop').onclick = async () => { if (!(await ensure())) return; const r = await ask('X', 4000); $('navSt').textContent = r === 'NAV,STOP' ? '안내를 끝냈어요' : 'P4 응답 없음'; };
+$('btnFav').onclick = () => {
+  const p = st.pending; if (!p) return;
+  const i = st.favs.findIndex(f => same(f, p));
+  if (i >= 0) st.favs.splice(i, 1); else st.favs.unshift(p);
+  store(); render();
+};
+$('btnClrRecent').onclick = () => { if (confirm('최근 목록을 지울까요?')) { st.recents = []; store(); render(); } };
+
+// ---------------- 찾기 ----------------
+$('btnP4').onclick = async () => {
+  const q = $('q').value.trim(); if (!q) return;
+  if (!(await ensure())) return;
+  $('res').innerHTML = '<div class="dim">P4 에서 찾는 중…</div>';
+  const out = []; await write('S,' + clean(q));
+  let rep = await waitReply(8000);
+  while (rep && rep.startsWith('A,')) {
+    const f = rep.split(',');   // A,번호,이름,설명,위도,경도,거리
+    out.push({ name: f[2], sub: f[3], lat: +f[4], lon: +f[5], dist: +f[6] });
+    rep = await waitReply(4000);
+  }
+  if (rep && rep.startsWith('END')) { const m = +rep.split(',')[2]; if (m > 300) log(`일치 ${m}개 — 앞 300개 중 가까운 곳만. 더 자세히 써 보세요`); }
+  showResults(out, 'P4');
+};
+$('btnWeb').onclick = async () => {
+  const q = $('q').value.trim(); if (!q) return;
+  $('res').innerHTML = '<div class="dim">인터넷에서 찾는 중…</div>';
+  try {
+    const u = 'https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=kr&accept-language=ko&limit=10&q=' + encodeURIComponent(q);
+    const r = await fetch(u, { headers: { 'Accept': 'application/json' } });
+    const js = await r.json();
+    showResults(js.filter(x => inKorea(+x.lat, +x.lon)).map(x => {
+      const parts = (x.display_name || '').split(',').map(s => s.trim());
+      return { name: x.name || parts[0], sub: parts.slice(1, 4).reverse().join(' '), lat: +x.lat, lon: +x.lon };
+    }), '인터넷');
+  } catch (e) { $('res').innerHTML = '<div class="bad">인터넷 찾기 실패: ' + esc(e) + '</div>'; }
+};
+$('q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); (rxCh ? $('btnP4') : $('btnWeb')).click(); } });
+$('btnCoord').onclick = () => {
+  const s = $('coord').value;
+  const m = s.match(/(-?\d{2}\.\d+)\s*[, ]\s*(-?\d{3}\.\d+)/) || s.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/) || s.match(/[?&](?:q|ll|query)=(-?\d+\.\d+),(-?\d+\.\d+)/);
+  if (!m || !inKorea(+m[1], +m[2])) { alert('위도, 경도를 못 읽었어요 (예: 36.6424, 127.4890)'); return; }
+  setPending({ name: $('coordName').value.trim() || '좌표 목적지', sub: '좌표', lat: +m[1], lon: +m[2] });
+};
+
+// ---------------- 시작 ----------------
+load(); render();
+if (!navigator.bluetooth) {
+  $('warn').style.display = 'block';
+  $('warn').innerHTML = '⚠ 이 브라우저(Safari 등)는 블루투스를 못 써서 P4 로 보낼 수 없어요. <b>Bluefy</b> 앱에서 같은 주소로 여세요.<br>여기서 고른 목적지·즐겨찾기는 Safari 에만 저장되고 Bluefy 에는 안 보여요.';
+}
+</script>
+</body>
+</html>
