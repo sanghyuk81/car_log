@@ -115,7 +115,20 @@ function list(el, arr, isFav) {
     const div = document.createElement('div'); div.className = 'item';
     div.innerHTML = `<div><div class="t">${esc(d.name)}</div><div class="s">${esc(d.sub || '')}</div></div>`;
     div.firstChild.onclick = () => setPending(d);
-    if (isFav) { const b = document.createElement('button'); b.className = 'x'; b.textContent = '빼기'; b.onclick = () => { st.favs.splice(i, 1); store(); render(); }; div.appendChild(b); }
+    if (isFav) {
+      const bx = document.createElement('div'); bx.style.cssText = 'display:flex;gap:6px;flex:none';
+      const e = document.createElement('button'); e.className = 'x'; e.textContent = '수정';
+      e.onclick = () => {   // 즐겨찾기 큰글씨(이름)와 작은글씨(설명)를 직접 고침
+        const n = prompt('이름 (큰 글씨)', d.name); if (n === null) return;
+        const s = prompt('설명 (작은 글씨)', d.sub || ''); if (s === null) return;
+        const old = { lat: d.lat, lon: d.lon };
+        d.name = n.trim() || d.name; d.sub = s.trim();
+        if (st.pending && same(st.pending, old)) { st.pending.name = d.name; st.pending.sub = d.sub; }
+        store(); render(); log('즐겨찾기 수정: ' + d.name);
+      };
+      const b = document.createElement('button'); b.className = 'x'; b.textContent = '빼기'; b.onclick = () => { st.favs.splice(i, 1); store(); render(); };
+      bx.appendChild(e); bx.appendChild(b); div.appendChild(bx);
+    }
     el.appendChild(div);
   });
 }
